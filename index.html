@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>麻將機率教練</title>
+<meta name="claude:search" content="台灣 16 張麻將練習桌：一個人對三個機器人，教練面板即時顯示每張牌的放槍率、胡牌率、平均台數和理由，以及對手可能有的牌。另有錯題本、數據儀表板、個人戰績與方法說明，機率來自一百萬局自我對戰，可換成自己的 Excel。Taiwanese mahjong trainer with probability coach.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1a1d);--card:light-dark(#fff,#13262a);--soft:light-dark(#eef5f5,#1b3338);--ink:light-dark(#10262b,#eaf3f3);--dim:light-dark(#55696d,#9db3b6);--line:light-dark(#d3e0e1,#2b464b);
+--felt:light-dark(#14606e,#0f4652);--felt2:light-dark(#0f4f5b,#0b3741);--win:light-dark(#257de0,#338ced);--risk:light-dark(#f47230,#e76624);--mute:light-dark(#a9bcbf,#567075);--hot:#d8323c;--back:#e3b341}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--risk);outline-offset:2px}
+.btn{min-height:44px;padding:0 18px;border:0;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:700}.btn.ghost{background:var(--soft);color:var(--ink)}.btn.hu{background:var(--hot);color:#fff}
+.scroll{overflow-x:auto}.dim{color:var(--dim)}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:6px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:19px;font-weight:900;line-height:1.2}
+nav{display:flex;gap:2px;flex-wrap:wrap}nav a{padding:10px 12px;color:var(--dim);text-decoration:none;font-weight:700;border-bottom:3px solid transparent}nav a[aria-current]{color:var(--ink);border-color:var(--hot)}
+#src{margin-inline-start:auto;font-size:13px;color:var(--dim)}
+main{display:block}
+</style>
+<header><h1>麻將機率教練</h1>
+<nav aria-label="頁面"><a href="#table">牌桌</a><a href="#data">數據</a><a href="#review">錯題本</a><a href="#record">戰績</a><a href="#method">方法</a></nav>
+<span id="src" role="status">數據：載入中</span></header>
+<main>
+<style>
+#table{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:calc(100vh - 58px)}
+.felt{background:var(--felt);color:#fff;display:grid;grid-template:auto minmax(0,1fr) auto/132px minmax(0,1fr) 132px;grid-template-areas:"n n n" "w c e" "s s s";padding:12px;gap:8px;position:relative;container-type:inline-size}
+.seat{display:flex;flex-direction:column;gap:6px;font-size:14px}.seat.n{grid-area:n;align-items:center}.seat.w{grid-area:w;justify-content:center}.seat.e{grid-area:e;justify-content:center;align-items:flex-end;text-align:end}
+.plate{padding:4px 10px;border-radius:8px;background:var(--felt2);line-height:1.35}.plate b{font-size:15px}.plate.on{background:#fff;color:#10262b}.plate small{font-size:13px;opacity:.85}
+.n .plate{display:flex;gap:10px;align-items:baseline}.n .plate br{display:none}
+.backs{display:flex;gap:2px;flex-wrap:wrap}.backs i{width:14px;height:20px;border-radius:3px;background:var(--back);box-shadow:inset 0 -4px #fffdf6}.e .backs{justify-content:flex-end}
+.melds{display:flex;flex-wrap:wrap;gap:4px 8px}.e .melds{justify-content:flex-end}.set{display:flex}
+.fl{font-size:13px}.ting{display:inline-block;background:var(--hot);color:#fff;border-radius:5px;padding:0 7px;font-size:13px;font-weight:700}.river .dc{box-shadow:0 0 0 3px var(--hot)}.rk{display:block;border-radius:5px;font-weight:700;padding:1px 4px;background:#0b3741;color:#fff}.rk.r1{background:#ffd84d;color:#10262b}.rk.r2{background:var(--hot);color:#fff}
+.tile{--w:30px;width:var(--w);height:calc(var(--w)*1.36);display:inline-block;position:relative;flex:none;background:#fffdf6;border-radius:calc(var(--w)*.13);box-shadow:0 calc(var(--w)*.06) 0 #cbbf9c,0 calc(var(--w)*.1) 0 var(--back)}
+.tile svg{display:block;width:100%;height:100%}
+.center{grid-area:c;display:grid;grid-template:minmax(72px,auto) auto minmax(72px,auto)/minmax(0,1fr) 128px minmax(0,1fr);grid-template-areas:". rn ." "rw mid re" ". rs .";align-items:center;gap:8px;align-content:center}
+.river{display:grid;grid-template-columns:repeat(6,27px);gap:7px 3px;justify-content:center;align-content:start}.river .tile{--w:27px}
+.rn{grid-area:rn;align-self:end;grid-column:1/-1;grid-template-columns:repeat(12,27px)}.rs{grid-area:rs;align-self:start;grid-column:1/-1;grid-template-columns:repeat(12,27px)}.rw{grid-area:rw;justify-content:end}.re{grid-area:re;justify-content:start}
+.river .new{outline:3px solid #ffd84d;outline-offset:2px}
+.river .cut::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#0003}
+.mid{grid-area:mid;text-align:center;background:var(--felt2);border-radius:12px;padding:10px 6px;font-size:14px}.mid b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
+.me{grid-area:s;display:grid;gap:8px;justify-items:center}
+.hand{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding-top:26px}
+.hand button{background:none;border:0;padding:0;color:#fff;font-size:13px;line-height:1.3;text-align:center;position:relative;font-variant-numeric:tabular-nums}
+.hand .tile{--w:clamp(32px,5cqw,50px);transition:transform .12s;margin-bottom:9px;display:block}.hand button:hover .tile,.hand .sel .tile{transform:translateY(-8px)}.hand .sel .tile{outline:3px solid #ffd84d}
+.hand .drawn{margin-inline-start:12px}.hand .best::before{content:"建議";position:absolute;top:-22px;left:50%;translate:-50%;font-size:13px;font-weight:700;color:#ffd84d;white-space:nowrap}
+.hand .sel.best::before{top:-30px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;min-height:48px}.bar .btn{background:#fff;color:#10262b;display:flex;align-items:center;gap:6px}.bar .btn.hu{background:var(--hot);color:#fff}.bar .btn.rec{box-shadow:0 0 0 3px #ffd84d}.bar .tile{--w:22px}.bar span{font-size:15px}
+.tools{display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:center;font-size:14px}.tools label{display:flex;gap:6px;align-items:center;min-height:32px}.tools input{width:18px;height:18px;accent-color:#ffd84d}
+#over{position:absolute;inset:0;background:#06262ddd;display:grid;place-items:center;padding:14px;overflow:auto;z-index:3}
+.box{background:var(--card);color:var(--ink);border-radius:14px;padding:20px;width:min(720px,100%);display:grid;gap:12px}.box h2{font-size:30px;line-height:1.1;font-weight:900}
+.rev{display:grid;gap:8px}.rev div{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;font-size:14px}.rev .tile{--w:23px}.rev strong{flex:0 0 100%}.rev h3{font-size:16px}
+.tai{display:flex;flex-wrap:wrap;gap:6px}.tai span{background:var(--soft);border-radius:6px;padding:3px 9px;font-size:14px}
+.coach{border-inline-start:1px solid var(--line);padding:12px 16px;display:grid;gap:12px;align-content:start;font-size:15px}
+.coach h2{font-size:15px;font-weight:700}
+.say{background:var(--soft);border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px;line-height:1.5}.say .tile{--w:34px;grid-row:span 2}
+.big{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:10px 12px;align-items:center}.big .tile{--w:48px}.big div b{display:block;font-size:28px;line-height:1.05;font-weight:900;font-variant-numeric:tabular-nums}.big div span{white-space:nowrap;font-size:13px;color:var(--dim)}
+.key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px}
+.opts{display:grid;gap:1px}.opts button{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 62px;gap:10px;align-items:center;border:0;background:none;padding:5px 4px;border-radius:6px;text-align:start;font-size:13px;font-variant-numeric:tabular-nums;min-height:36px}.opts button[aria-pressed=true]{background:var(--soft)}.opts .tile{--w:24px}
+.m{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;align-items:center}.m i{height:8px;border-radius:0 4px 4px 0;display:block;min-width:2px}
+.why{font-size:14px;display:grid;gap:3px;align-content:start}.why p{display:flex;justify-content:space-between;gap:8px}.why p>span:nth-child(2){font-variant-numeric:tabular-nums;white-space:nowrap}
+.seg{display:flex;gap:4px;flex-wrap:wrap}.seg button{border:0;background:var(--soft);border-radius:7px;min-height:36px;padding:0 11px;font-size:14px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+.map{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px}.map div{border-radius:5px;text-align:center;font-size:13px;line-height:1.25;padding:3px 0;font-variant-numeric:tabular-nums;border:1px solid var(--line)}.map small{display:block;font-size:12px;opacity:.9}.map .gone{opacity:.35}
+@media(min-width:1001px){#table{height:max(660px,calc(100vh - 58px));min-height:0}.coach{overflow-y:auto}.felt{overflow:hidden auto;grid-template-columns:150px minmax(0,1fr) 150px}.river{grid-template-columns:repeat(6,34px)}.river .tile{--w:34px}.rn,.rs{grid-template-columns:repeat(12,34px)}.center{grid-template-columns:minmax(0,1fr) 140px minmax(0,1fr)}}
+@media(min-width:1001px) and (max-width:1300px),(min-width:1001px) and (max-height:800px){.river{grid-template-columns:repeat(6,27px)}.river .tile{--w:27px}.rn,.rs{grid-template-columns:repeat(12,27px)}}
+@media(max-width:1000px){#table{grid-template-columns:minmax(0,1fr)}.coach{border:0;border-top:1px solid var(--line);grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px 24px}}
+@media(max-width:1000px){.rw,.re{grid-template-columns:repeat(4,27px)}}
+@media(max-width:700px){.river.rw,.river.re{grid-template-columns:repeat(2,20px)}.hand{row-gap:20px}.felt{grid-template-columns:78px minmax(0,1fr) 78px;padding:8px}.river{grid-template-columns:repeat(4,20px);gap:5px 2px}.river .tile{--w:20px}.rn,.rs{grid-template-columns:repeat(9,20px)}.center{grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr);gap:6px}.mid{font-size:13px;padding:6px 2px}.mid b{font-size:22px}.plate{padding:4px 6px}.backs i{width:9px;height:14px}.seat .tile{--w:18px}.hand .tile{--w:34px}.hand .drawn{margin-inline-start:6px}}
+</style>
+<section id="table" aria-label="牌桌">
+  <div class="felt">
+    <div class="seat n" id="s2"></div><div class="seat w" id="s3"></div><div class="seat e" id="s1"></div>
+    <div class="center"><div class="river rn" id="r2"></div><div class="river rw" id="r3"></div><div class="mid" id="mid"></div><div class="river re" id="r1"></div><div class="river rs" id="r0"></div></div>
+    <div class="me">
+      <div class="melds" id="m0"></div>
+      <div class="hand" id="hand" aria-label="我的手牌"></div>
+      <div class="bar" id="bar" aria-live="polite"></div>
+      <div class="tools"><label><input type="checkbox" id="oCoach" checked>教練提示</label><label><input type="checkbox" id="oFast">快速出牌</label><label><input type="checkbox" id="oOpen">攤開對手的牌（練習用）</label></div>
+    </div>
+    <div id="over" hidden></div>
+  </div>
+  <aside class="coach" id="coach" aria-label="教練面板"></aside>
+</section>
+<style>
+.page{max-width:1240px;margin:0 auto;padding:28px 16px 60px;display:grid;gap:44px}
+.page>div>h2,.page h2{font-size:clamp(24px,3.4vw,34px);font-weight:900;line-height:1.15;text-wrap:balance}.page .sub{color:var(--dim);max-width:68ch;margin-top:6px}
+.blk{display:grid;gap:16px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px}
+.rows{display:grid;gap:7px;font-size:15px}.rows>div{display:grid;grid-template-columns:132px minmax(0,1fr) 58px;gap:10px;align-items:center}.rows .t{height:20px}.rows .t i{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}.rows .v{font-variant-numeric:tabular-nums;font-weight:700}.rows small{color:var(--dim);font-size:13px;display:block;line-height:1.2}
+.cols{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px;height:220px;border-bottom:1px solid var(--mute)}.cols div{display:flex;gap:2px;align-items:flex-end;justify-content:center;height:100%}.cols i{width:min(24px,46%);border-radius:4px 4px 0 0}.colx{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}.colx small{display:block;color:var(--dim);font-size:13px}
+.lg{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--dim)}
+.ans{background:var(--felt);color:#fff;border-radius:14px;padding:20px 22px;display:grid;gap:10px;align-content:start}.ans b.n{font-size:44px;line-height:1;font-weight:900}.ans select,.ans input[type=range]{accent-color:#ffd84d}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}select{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font-size:16px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:8px 10px;text-align:start;border-bottom:1px solid var(--line)}td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}th{font-size:14px;color:var(--dim)}
+.heat th{border:0}.heat td{text-align:center;font-variant-numeric:tabular-nums;font-weight:700;border:2px solid var(--bg);border-radius:6px}
+details summary{cursor:pointer;min-height:36px;color:var(--dim);font-size:14px}
+.quiz{background:var(--felt);color:#fff;border-radius:14px;padding:18px;display:grid;gap:14px;container-type:inline-size}.quiz .hand{padding-top:30px}.foes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;font-size:14px}.foes .tile,.quiz .melds .tile{--w:22px}.dis{display:flex;flex-wrap:wrap;gap:5px 3px;margin-top:5px}button:disabled{opacity:.4;cursor:default}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;border-block:1px solid var(--line);padding:18px 0}.kpi b{display:block;font-size:38px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}.kpi span{font-size:14px;color:var(--dim)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 9px;border-radius:6px;z-index:9;max-width:260px;white-space:pre-line}
+ol,ul{margin:0;padding-inline-start:1.3em;display:grid;gap:6px;max-width:75ch}.page a{color:var(--win)}
+code{background:var(--soft);padding:2px 6px;border-radius:5px;font-family:inherit}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 5px}.rows>div{grid-template-columns:104px minmax(0,1fr) 52px}}
+</style>
+<section id="data" class="page" hidden></section>
+<section id="review" class="page" hidden></section>
+<section id="record" class="page" hidden></section>
+<section id="method" class="page" hidden></section>
+</main>
+<div id="tip" hidden></div>
+<script src="data.js"></script><script src="xlsx-lite.js"></script><script src="engine.js"></script><script src="tiles.js"></script><script src="pages.js"></script><script src="app.js"></script>
+</body>
+</html>
